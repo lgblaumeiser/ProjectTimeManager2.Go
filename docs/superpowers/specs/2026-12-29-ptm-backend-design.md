@@ -1,6 +1,6 @@
 # Project Time Manager: Backend-Entwurf
 
-Status: Entwurf zur Freigabe
+Status: Entwurf freigegeben; ausdruecklich offene Fachfragen bleiben vor der jeweiligen Implementierung zu klaeren.
 
 ## Ziel und Rahmen
 
