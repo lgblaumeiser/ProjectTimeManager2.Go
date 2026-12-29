@@ -1,0 +1,9 @@
+Mache ein Design für ein Backend für die OpenAPI Spec ptm-api.yaml. Das Backend soll in Go entwickelt sein, sollte für das Rest API und die Datenbank nur die Original Bibliotheken des Go-Systems nutzen, keine zusätzlichen Frameworks. Als Datenbank soll SQLite verwendet werden. Die Datenbank soll aber austauschbar bleiben.
+
+Plane für den Service, Health, Monitoring und umfangreiches Logging ein.
+
+Das Ganze soll mittels JWT Authorisierung funktionieren.
+
+Das Ergebnis soll in einem Docker-Container ablaufen, die Datenbank-Datei in einem Volume stecken. Eine entsprechende Startup-Datei soll das System hochfahren.
+
+Zur Authentifizierung und Authorisierung soll ein einfacher Identity Provider daneben gestellt werden, der aber Passkeys unterstützt.
