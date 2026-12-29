@@ -1,97 +1,97 @@
-# Project Time Manager: Backend-Entwurf
+# Project Time Manager: Backend Design
 
-Status: Entwurf freigegeben; ausdruecklich offene Fachfragen bleiben vor der jeweiligen Implementierung zu klaeren.
+Status: Design approved; explicitly open business questions remain to be resolved before the respective implementation.
 
-## Ziel und Rahmen
+## Goal and Scope
 
-Ein Go-Dienst implementiert die Operationen aus `ProjectTimeManager2.Api/ptm-api.yaml` fuer die projektbezogene Zeiterfassung mehrerer Benutzer. Identitaeten und Passkeys verwaltet ein separater Pocket-ID-Dienst. Beide laufen in Containern; ihre Daten bleiben bei Neustarts erhalten.
+A Go service implements the operations from `ProjectTimeManager2.Api/ptm-api.yaml` for project-related time tracking by multiple users. A separate Pocket ID service manages identities and passkeys. Both run in containers; their data persists across restarts.
 
-Die REST-Schnittstelle nutzt `net/http`, die Datenbankanbindung `database/sql`. SQLite ist die erste Datenbank; ein zusaetzlicher SQLite-Treiber ist ausdruecklich zugelassen. Kein REST- oder Datenbank-Framework. Fuer die sicherheitskritische JWT-/OIDC-Pruefung wird eine etablierte, gepflegte Bibliothek verwendet. Eine neue Benutzeroberflaeche und die veraltete User-Manager-API sind nicht Teil dieses Vorhabens.
+The REST interface uses `net/http`, and database access uses `database/sql`. SQLite is the initial database; an additional SQLite driver is explicitly permitted. No REST or database framework. An established, maintained library is used for security-critical JWT/OIDC verification. A new user interface and the obsolete User Manager API are not part of this undertaking.
 
-## Betrachtete Ansaetze
+## Approaches Considered
 
-- SQLite ueber `database/sql` und einen Treiber: gewaehlt, weil Transaktionen und ein abgegrenzter Datenbankadapter damit direkt nutzbar sind. Ein externes SQLite-Kommando wuerde deren Handhabung erschweren.
-- Pocket ID: gewaehlt als separater, vergleichsweise schlanker OIDC-Provider mit Passkeys und API-Access-Tokens. Keycloak bietet mehr Funktionen, verursacht hier aber mehr Betriebs- und Konfigurationsaufwand. Ein eigener Identity Provider ist nicht vorgesehen.
-- Handgeschriebene HTTP-Handler statt generierter Server-Stubs: Vorschlag, da `net/http` ausreicht und generierter Code keine zusaetzliche Laufzeitarchitektur vorgeben muss. OpenAPI bleibt der massgebliche Vertrag und wird durch Vertragstests geprueft.
+- SQLite via `database/sql` and a driver: chosen because transactions and a separate database adapter are directly usable. An external SQLite command would make them harder to manage.
+- Pocket ID: chosen as a separate, relatively lightweight OIDC provider with passkeys and API access tokens. Keycloak offers more features, but involves more operational and configuration overhead here. A custom identity provider is not planned.
+- Handwritten HTTP handlers instead of generated server stubs: proposed because `net/http` is sufficient and generated code need not impose an additional runtime architecture. OpenAPI remains the authoritative contract and is checked through contract tests.
 
-## Aufbau
+## Architecture
 
-- HTTP-Schicht: Routing, Eingabe- und Formatvalidierung, Authentifizierung, konforme Statuscodes und JSON- beziehungsweise ZIP-Ausgaben.
-- Anwendungsschicht: benutzerbezogene Aktivitaeten, Buchungen, Pausen, Auswertungen und Backup/Restore. Sie kennt keine HTTP-Details und keine SQLite-Typen.
-- Speicherung: fachliche Repository-Schnittstellen samt Transaktionsgrenzen; SQLite-Adapter mit `database/sql`, versionierten Migrationen, Fremdschluesseln und Indizes. SQL-Dialekt und Treiber bleiben im Adapter. Eine weitere Datenbank ist nicht Bestandteil der ersten Umsetzung.
-- Startpunkt: Konfiguration, Datenbankmigrationen, Abhaengigkeiten, HTTP-Server und kontrolliertes Herunterfahren. Konfiguration erfolgt ueber dokumentierte Umgebungsvariablen.
+- HTTP layer: routing, input and format validation, authentication, compliant status codes and JSON or ZIP output.
+- Application layer: user-specific activities, bookings, breaks, analyses and backup/restore. It knows neither HTTP details nor SQLite types.
+- Storage: domain repository interfaces including transaction boundaries; SQLite adapter with `database/sql`, versioned migrations, foreign keys and indexes. SQL dialect and driver remain in the adapter. Another database is not part of the initial implementation.
+- Entry point: configuration, database migrations, dependencies, HTTP server and graceful shutdown. Configuration uses documented environment variables.
 
-Alle Datenzugriffe sind auf die gepruefte Benutzeridentitaet eingeschraenkt. Existierende Aktivitaeten und Buchungen gehoeren genau einem Benutzer; ein Zugriff auf fremde Daten folgt den in der API beschriebenen Statuscodes. Manipulationen, die mehrere Datensaetze aendern, erfolgen atomar.
+All data access is restricted to the verified user identity. Existing activities and bookings belong to exactly one user; access to another user's data follows the status codes described in the API. Changes affecting multiple records are atomic.
 
-## Identitaet und Zugriff
+## Identity and Access
 
-Pocket ID verwaltet Benutzer, Passkey-Registrierung und Anmeldung. Ein vorhandener oder separat erstellter Client fuehrt den OIDC-Authorization-Code-Flow aus, bei oeffentlichen Clients mit PKCE, und fordert ein Access-Token fuer die konfigurierte PTM-API-Ressource und Berechtigung an. Das Backend stellt keine eigene Login-Oberflaeche bereit und akzeptiert keine ID-Tokens als API-Access-Tokens.
+Pocket ID manages users, passkey registration and login. An existing or separately created client performs the OIDC authorization code flow, with PKCE for public clients, and requests an access token for the configured PTM API resource and permission. The backend does not provide its own login interface and does not accept ID tokens as API access tokens.
 
-Clients werden neu entwickelt und muessen die neue API sowie die Pocket-ID-Anmeldung unterstuetzen. Kompatibilitaet mit Clients des frueheren Projekts ist nicht erforderlich; die Entwicklung der neuen Clients ist nicht Teil dieses Backend-Entwurfs.
+Clients will be newly developed and must support the new API and Pocket ID login. Compatibility with clients of the previous project is not required; development of the new clients is not part of this backend design.
 
-Das Backend prueft Signatur und erlaubte Algorithmen anhand der Pocket-ID-JWKS, Issuer, Audience, zeitliche Gueltigkeit, benoetigten Scope und eine gueltige Benutzerkennung (`sub`). Benutzergebundene Endpunkte akzeptieren keine reinen Client-Credentials-Identitaeten. Schluesselrotation und temporaere Nichterreichbarkeit des Providers sind zu behandeln; unbekannte oder nicht verifizierbare Tokens werden abgelehnt. `/licenses` bleibt wie spezifiziert ohne Authentifizierung zugaenglich.
+The backend verifies the signature and allowed algorithms against the Pocket ID JWKS, issuer, audience, time validity, required scope and a valid user identifier (`sub`). User-bound endpoints do not accept identities based solely on client credentials. Key rotation and temporary provider unavailability must be handled; unknown or unverifiable tokens are rejected. `/licenses` remains accessible without authentication as specified.
 
-Pocket-ID-Client, API-Ressource und Berechtigung muessen bei der Inbetriebnahme angelegt und dem Client fuer Benutzerzugriff zugeordnet werden. Die Anleitung beschreibt diese Schritte sowie Tokenbeschaffung und einen authentifizierten Beispielaufruf. Die gewaehlte Pocket-ID-Version muss die benoetigte API- und JWT-Funktionalitaet unterstuetzen.
+The Pocket ID client, API resource and permission must be created during deployment and assigned to the client for user access. The instructions describe these steps, token acquisition and an authenticated example request. The chosen Pocket ID version must support the required API and JWT functionality.
 
-## Fachlicher Umfang
+## Functional Scope
 
-Alle Operationen fuer Aktivitaeten und Buchungen einschliesslich Filter, Teilaktualisierung und Fehlerantworten werden gemaess OpenAPI implementiert. Die Pausenoperation veraendert betroffene Buchungen transaktional. Die drei spezifizierten Analysen `hours`, `activities` und `projects` liefern die vereinbarten Tabellen. Offene Buchungen mit fehlender Endzeit werden nicht als abgeschlossene Dauer ausgegeben.
+All operations for activities and bookings, including filters, partial updates and error responses, are implemented according to OpenAPI. The break operation modifies affected bookings transactionally. The three specified analyses `hours`, `activities` and `projects` return the agreed tables. Open bookings without an end time are not reported as completed durations.
 
-Falls die neue OpenAPI-Spezifikation eine Fachregel offenlaesst, kann das fruehere Projekt als Orientierung dienen, jedoch nur nach vorheriger Rueckfrage beim Benutzer. Altes Verhalten wird nicht stillschweigend uebernommen; die neue Spezifikation hat Vorrang.
+If the new OpenAPI specification leaves a business rule open, the previous project may serve as guidance, but only after asking the user first. Old behavior is not adopted silently; the new specification takes precedence.
 
-Wird fuer einen Benutzer am selben Tag eine neue Buchung mit einem spaeteren Beginn als dem der laufenden Buchung angelegt, wird die laufende Buchung zum Beginn der neuen Buchung beendet. Das Beenden und das Anlegen erfolgen gemeinsam in einer Transaktion. Eine nachtraeglich angelegte abgeschlossene Buchung, die vor Beginn der laufenden Buchung endet, laesst diese unveraendert offen; etwa bei `08:00-09:00` und einer laufenden Buchung ab `10:00`.
+When a new booking is created for a user on the same day with a start later than that of the ongoing booking, the ongoing booking ends at the start of the new booking. Ending and creation occur together in one transaction. A completed booking created retrospectively that ends before the ongoing booking starts leaves it open and unchanged; for example, `08:00-09:00` and an ongoing booking starting at `10:00`.
 
-Buchungen sind auf einen Kalendertag im Bereich von `00:00` bis `24:00` begrenzt; Buchungen ueber Mitternacht sind nicht zulaessig. `24:00` ist als Endzeit erlaubt und bezeichnet das Tagesende beziehungsweise `00:00` des Folgetags. Eine Tagespause darf nicht in den naechsten Tag hineinreichen.
+Bookings are limited to one calendar day, from `00:00` to `24:00`; bookings crossing midnight are not permitted. `24:00` is allowed as an end time and denotes the end of the day or `00:00` of the following day. A daily break must not extend into the next day.
 
-Aktivitaeten, die in einer Buchung verwendet werden, koennen nicht geloescht werden. Sie koennen stattdessen versteckt werden.
+Activities used in a booking cannot be deleted. They can be hidden instead.
 
-Buchungen sollen sich fachlich nicht ueberschneiden. Eine Buchung mit Ueberschneidung darf dennoch angelegt werden, damit der Benutzer sie nachtraeglich selbst korrigieren kann. Eine Ueberschneidung an mindestens einem Tag des angefragten Zeitraums macht die gesamte angeforderte Analyse fehlerhaft, auch bei einem Zeitraum mit mehreren Tagen. Ueberschneidungen ausserhalb des Zeitraums beeinflussen die Analyse nicht. Die Antwort hat HTTP-Status `200`; die Servicedaten enthalten statt unvollstaendiger Analyseergebnisse eine String-Tabelle mit einer Fehlerzeile. Beispiel: `[["Fehler", "2026-12-29: Buchungen 12 und 15 ueberschneiden sich."]]`. Datum, Ursache und betroffene Buchungs-IDs werden benannt. Die OpenAPI-Beschreibung wird um dieses Antwortverhalten ergaenzt.
+Bookings should not overlap according to business rules. An overlapping booking may nevertheless be created so that the user can correct it afterwards. An overlap on at least one day of the requested period invalidates the entire requested analysis, even for a period spanning multiple days. Overlaps outside the period do not affect the analysis. The response has HTTP status `200`; instead of incomplete analysis results, the service data contains a string table with one error row. Example: `[["Error", "2026-12-29: Bookings 12 and 15 overlap."]]`. The date, cause and affected booking IDs are identified. The OpenAPI description will be extended to cover this response behavior.
 
-Eine Tagespause entfernt ihr Zeitintervall aus allen ueberschneidenden Buchungen des ausgewaehlten Tages und Benutzers: Buchungen werden gekuerzt, geteilt oder bei vollstaendiger Ueberdeckung geloescht; bestehende Luecken bleiben unveraendert. Beispiel: Aus `11:00-12:00` und `12:00-13:00` werden bei einer Pause `11:45-12:15` die Buchungen `11:00-11:45` und `12:15-13:00`. Eine offene Buchung ab `11:00` wird durch dieselbe Pause in eine abgeschlossene Buchung `11:00-11:45` und eine weiterhin offene Buchung ab `12:15` geteilt.
+A daily break removes its time interval from all overlapping bookings of the selected day and user: bookings are shortened, split or deleted if fully covered; existing gaps remain unchanged. Example: For bookings `11:00-12:00` and `12:00-13:00`, a break `11:45-12:15` results in bookings `11:00-11:45` and `12:15-13:00`. The same break splits an open booking starting at `11:00` into a completed booking `11:00-11:45` and a booking that remains open starting at `12:15`.
 
-Die drei Auswertungen folgen fachlich dem bestaetigten Verhalten des frueheren Projekts, soweit die neue OpenAPI-Spezifikation nichts anderes festlegt:
+The three analyses follow the confirmed behavior of the previous project, unless the new OpenAPI specification states otherwise:
 
-- `hours`: Je Tag mit Buchungen Beginn, Ende, Anwesenheit, Arbeitszeit, Pausenzeit, kumulierte Arbeitszeit, kumulierte Ueberstunden und Hinweis. Tage mit offenen Buchungen erhalten statt berechneter Zeiten einen Hinweis. Ueberlappende Buchungen machen wie oben beschrieben die gesamte Analyse fehlerhaft. An Tagen mit gueltigen Buchungen gelten montags bis freitags acht Sollstunden und am Wochenende null; Feiertage werden nicht gesondert behandelt. Hinweise erscheinen bei ueber zehn Stunden Arbeitszeit oder zu kurzer Pause: weniger als 30 Minuten bei ueber sechs Stunden beziehungsweise weniger als 45 Minuten bei ueber neun Stunden.
-- `activities`: Pro Aktivitaet Name, Kennung, summierte gebuchte Dauer und Anteil an der Gesamtzeit; eine Summenzeile schliesst die Tabelle ab. Bei einer Tagesauswertung kommen Kommentare hinzu.
-- `projects`: Dasselbe nach Projektkennung zusammengefasst. Bei beiden Auswertungen werden offene Buchungen nicht mitgerechnet; eine Umrechnung gebuchter Zeiten auf Acht-Stunden-Tage findet nicht statt.
+- `hours`: For each day with bookings, start, end, attendance, working time, break time, cumulative working time, cumulative overtime and a note. Days with open bookings receive a note instead of calculated times. Overlapping bookings invalidate the entire analysis as described above. On days with valid bookings, the target is eight hours Monday through Friday and zero at weekends; public holidays are not treated separately. Notes appear when working time exceeds ten hours or the break is too short: less than 30 minutes for more than six hours or less than 45 minutes for more than nine hours.
+- `activities`: For each activity, name, identifier, total booked duration and share of the total time; a total row concludes the table. Comments are included for a single-day analysis.
+- `projects`: The same, grouped by project identifier. In both analyses, open bookings are excluded; booked times are not converted into eight-hour days.
 
-Vorschlaege, soweit der bestehende Vertrag keine genaueren Regeln festlegt:
+Proposals where the existing contract does not specify more precise rules:
 
-- Buchungsende muss, sofern vorhanden, nach dem Beginn liegen; Pausenlaenge muss positiv sein.
-- Bei fehlendem `until` beziehungsweise `enddate` wird der jeweilige Starttag ausgewertet. Zeitintervalle mit Enddatum schliessen dieses wie in der Spezifikation beschrieben aus.
-- Verbleibende Randfaelle der Pausen- und Analysefunktionen werden vor Implementierung in Beispielen und Tests konkretisiert; unbeschriebene Regeln duerfen nicht als bereits beschlossen gelten.
+- A booking's end, if present, must be after its start; break duration must be positive.
+- If `until` or `enddate` is missing, the respective start day is analyzed. Time intervals with an end date exclude that date as described in the specification.
+- Remaining edge cases of the break and analysis functions will be specified in examples and tests before implementation; undocumented rules must not be regarded as already decided.
 
-## Backup und Wiederherstellung
+## Backup and Restore
 
-Das Backup enthaelt alle Aktivitaeten und Buchungen des authentifizierten Benutzers, nicht bloss Buchungen. Es ist ein ZIP-Archiv mit einem versionierten JSON-Dokument; IDs im Archiv dienen der Verknuepfung von Buchungen und Aktivitaeten. Es enthaelt keine Daten anderer Benutzer und keine Pocket-ID-Daten oder Geheimnisse.
+The backup contains all activities and bookings of the authenticated user, not just bookings. It is a ZIP archive with a versioned JSON document; IDs in the archive link bookings to activities. It contains no data from other users and no Pocket ID data or secrets.
 
-Daten aus dem frueheren Projekt `https://github.com/lgblaumeiser/ProjectTimeManager` sollen mit einem separaten Konverter in das neue Format ueberfuehrt werden. Das Backend selbst unterstuetzt keine alten Formate. Umfang und Umsetzung des Konverters sind nicht Teil dieses Backend-Entwurfs.
+Data from the previous project `https://github.com/lgblaumeiser/ProjectTimeManager` is to be converted to the new format by a separate converter. The backend itself does not support old formats. The scope and implementation of the converter are not part of this backend design.
 
-Der Restore stellt den Benutzer vollstaendig wieder her: Die bisherigen Aktivitaeten und Buchungen des aktuellen Benutzers werden durch den Inhalt des Backups ersetzt und gehen verloren. Das Archiv wird vorher vollstaendig validiert; eine einzige Transaktion ersetzt anschliessend die Daten. Andere Benutzer bleiben unberuehrt. Interne IDs werden bei Bedarf neu vergeben und die Verweise entsprechend abgebildet. Fehlerhafte Archive, ungueltige Referenzen und Ressourcenlimits fuehren ohne Teilaenderungen zu `400`. Der Import kann auch auf einem leeren System erfolgen und ordnet die Daten dem aktuell authentifizierten Benutzer zu.
+Restore fully restores the user: the current user's existing activities and bookings are replaced by the backup contents and are lost. The archive is fully validated beforehand; a single transaction then replaces the data. Other users remain unaffected. Internal IDs are reassigned as needed and references mapped accordingly. Invalid archives, invalid references and resource limits result in `400` without partial changes. Import can also be performed on an empty system and assigns the data to the currently authenticated user.
 
-Die OpenAPI-Beschreibung von `/backup` wird im API-Repository angepasst: Umfang beider Operationen, Archivformat und Ersetzungsverhalten muessen den tatsaechlichen Vertrag beschreiben. Getrennt davon benoetigt Pocket ID ein eigenes Betriebsbackup seines Daten-Volumes und des Verschluesselungsschluessels nach Herstelleranleitung.
+The OpenAPI description of `/backup` will be updated in the API repository: the scope of both operations, archive format and replacement behavior must describe the actual contract. Separately, Pocket ID requires its own operational backup of its data volume and encryption key according to the provider's instructions.
 
-## Betrieb und Beobachtbarkeit
+## Operations and Observability
 
-Docker Compose startet Backend und Pocket ID mit getrennten persistenten Volumes. Das Backend-Image wird reproduzierbar gebaut und startet ohne privilegierten Benutzer. SQLite-Datei und gegebenenfalls WAL-Dateien liegen im Volume; Einstellungen fuer Nebenlaeufigkeit, Timeouts und Backups werden dokumentiert. Startreihenfolge und Wiederanlauf duerfen keine dauerhafte Abhaengigkeit von einem zufaelligen Startzeitpunkt erzeugen.
+Docker Compose starts the backend and Pocket ID with separate persistent volumes. The backend image is built reproducibly and runs without a privileged user. The SQLite file and any WAL files reside in the volume; settings for concurrency, timeouts and backups are documented. Startup order and restart behavior must not create a lasting dependency on arbitrary startup timing.
 
-Pocket ID benoetigt eine dauerhaft passende `APP_URL` und einen sicher verwalteten, gesicherten Verschluesselungsschluessel. Fuer entfernten Zugriff sind HTTPS und ein passender Reverse Proxy Voraussetzung; fuer lokale Entwicklung gelten die sicheren Localhost-Ausnahmen der Browser. Ein Beispiel fuer die lokale Inbetriebnahme, Umgebungsvariablen, Provisionierung, persistenten Speicher und Wiederherstellung ist zu dokumentieren. Geheimnisse gehoeren nicht ins Repository.
+Pocket ID requires a consistently appropriate `APP_URL` and a securely managed, backed-up encryption key. Remote access requires HTTPS and a suitable reverse proxy; secure browser localhost exceptions apply to local development. An example covering local setup, environment variables, provisioning, persistent storage and restoration must be documented. Secrets do not belong in the repository.
 
-Der Dienst bietet getrennte Liveness- und Readiness-Endpunkte; Readiness prueft mindestens die Datenbank. Ein geschuetzter oder nur intern erreichbarer Metrikendpunkt stellt mindestens Anfrageanzahl, Fehler und Latenzen bereit. Strukturierte Logs auf Standardausgabe enthalten Zeit, Level, Request-ID, Route, Status und Dauer; Tokens, Passkey-Material, Geheimnisse und fachliche Inhalte werden nicht protokolliert. Sicherheitsereignisse und Betriebsfehler werden ohne sensible Daten erfasst.
+The service provides separate liveness and readiness endpoints; readiness checks at least the database. A protected or internal-only metrics endpoint provides at least request counts, errors and latencies. Structured logs on standard output contain time, level, request ID, route, status and duration; tokens, passkey material, secrets and business data are not logged. Security events and operational errors are recorded without sensitive data.
 
-## Pruefung und Abnahme
+## Testing and Acceptance
 
-- Unit-Tests fuer Validierung, Fachregeln, Pausen und Auswertungen sowie SQLite-Integrationstests fuer Migrationen, Transaktionen und Benutzertrennung.
-- HTTP-Vertragstests fuer alle Operationen, authentifizierte und nicht authentifizierte Aufrufe, Statuscodes, Inhalte und Randfaelle.
-- Tests fuer alle drei Analysen: Ueberschneidungen innerhalb des angefragten Zeitraums machen das Gesamtergebnis fehlerhaft; HTTP `200` und die Fehlerzeile benennen Tag, Ursache und betroffene Buchungs-IDs. Ueberschneidungen ausserhalb des Zeitraums beeinflussen das Ergebnis nicht.
-- Backup-Roundtrip auf leerer Datenbank, fehlerhafte Archive, ID-Zuordnung, atomarer Restore und Isolation zwischen Benutzern.
-- Authentifizierungstests fuer gueltige und ungueltige Signaturen, Issuer, Audience, Zeit, Scope, Identitaet und Schluesselrotation; Integration mit der ausgewaehlten Pocket-ID-Version.
-- Container-Smoke-Test einschliesslich Health, Neustart und persistenter Daten. Dokumentierte manuelle Passkey-Anmeldung ergaenzt die automatisierten Tests.
-- OpenAPI-Validierung nach der Backup-Korrektur; Lizenzinformationen fuer eingebundene Software sind ueber `/licenses` verfuegbar.
+- Unit tests for validation, business rules, breaks and analyses, and SQLite integration tests for migrations, transactions and user isolation.
+- HTTP contract tests for all operations, authenticated and unauthenticated requests, status codes, contents and edge cases.
+- Tests for all three analyses: overlaps within the requested period invalidate the entire result; HTTP `200` and the error row identify the day, cause and affected booking IDs. Overlaps outside the period do not affect the result.
+- Backup round trip on an empty database, invalid archives, ID mapping, atomic restore and isolation between users.
+- Authentication tests for valid and invalid signatures, issuer, audience, time, scope, identity and key rotation; integration with the selected Pocket ID version.
+- Container smoke test including health, restart and persistent data. Documented manual passkey login supplements the automated tests.
+- OpenAPI validation after the backup correction; license information for included software is available through `/licenses`.
 
-Konkrete Treiber- und JWT-Bibliotheksauswahl, Paketnamen, Metrikformat und Testwerkzeuge sind Implementierungsentscheidungen innerhalb dieser Grenzen.
+The specific choice of driver and JWT library, package names, metrics format and test tools are implementation decisions within these boundaries.
 
-## Offene fachliche Entscheidungen
+## Open Business Decisions
 
-- Pausen: Verbleibende Randfaelle ausserhalb der bestaetigten Beispiele.
-- Buchungsregeln: Verbleibende Randfaelle bei offenen Buchungen; die Vorschlaege oben sind noch nicht bestaetigt.
+- Breaks: remaining edge cases beyond the confirmed examples.
+- Booking rules: remaining edge cases involving open bookings; the proposals above have not yet been confirmed.

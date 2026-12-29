@@ -26,6 +26,8 @@ go.work.sum
 
 # env file
 .env
+pocket-id-key
+jwks-tls/
 
 # Editor/IDE
 # .idea/

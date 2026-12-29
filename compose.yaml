@@ -1,0 +1,103 @@
+services:
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v3.5.0@sha256:020da8d8b8c851c068fde0aa57940dd4cf85570d0970288fe6b838870b54b72b
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      APP_URL: ${APP_URL:?Set APP_URL}
+      ENCRYPTION_KEY_FILE: /run/secrets/pocket_id_key
+    secrets:
+      - pocket_id_key
+    volumes:
+      - pocket-id-data:/app/data
+      - pocket-id-cache:/app/cache
+    tmpfs:
+      - /tmp
+    ports:
+      - "127.0.0.1:1411:1411"
+    networks:
+      - identity
+      - provider-access
+    healthcheck:
+      test: [CMD, /app/pocket-id, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  ptm:
+    build: .
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PTM_LISTEN_ADDR: 0.0.0.0:8080
+      PTM_METRICS_ADDR: 127.0.0.1:9090
+      PTM_DATABASE: /data/ptm.db
+      PTM_ISSUER: ${APP_URL:?Set APP_URL}
+      PTM_JWKS_URL: ${PTM_JWKS_URL:-https://jwks-proxy:8443/.well-known/jwks.json}
+      SSL_CERT_FILE: /run/secrets/jwks_ca
+      PTM_AUDIENCE: ${PTM_AUDIENCE:?Set PTM_AUDIENCE}
+      PTM_SCOPE: ${PTM_SCOPE:?Set PTM_SCOPE}
+      PTM_USER_CLAIM: ${PTM_USER_CLAIM:?Set PTM_USER_CLAIM}
+      PTM_USER_CLAIM_VALUE: ${PTM_USER_CLAIM_VALUE:?Set PTM_USER_CLAIM_VALUE}
+      PTM_JWT_ALGORITHM: RS256
+      PTM_JWKS_CACHE_TTL: 1h
+    volumes:
+      - ptm-data:/data
+    secrets:
+      - jwks_ca
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - backend
+    healthcheck:
+      test: [CMD, /ptm, healthcheck]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    stop_grace_period: 20s
+
+  jwks-proxy:
+    image: nginx:1.29.5-alpine@sha256:1eff5a5f3fcf8431a0abb7eddf5471fec24e5e1905a2581aeacdb07a4479b92b
+    restart: unless-stopped
+    user: "101:101"
+    entrypoint: [nginx, -g, "daemon off;"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./jwks-nginx.conf:/etc/nginx/nginx.conf:ro
+    secrets:
+      - jwks_cert
+      - jwks_key
+    networks:
+      - backend
+      - identity
+
+networks:
+  backend:
+  identity:
+    internal: true
+  provider-access:
+
+volumes:
+  ptm-data:
+  pocket-id-data:
+  pocket-id-cache:
+
+secrets:
+  pocket_id_key:
+    file: ${POCKET_ID_KEY_FILE:?Set POCKET_ID_KEY_FILE}
+  jwks_ca:
+    file: ${PTM_JWKS_CA_FILE:?Set PTM_JWKS_CA_FILE}
+  jwks_cert:
+    file: ${JWKS_TLS_CERT_FILE:?Set JWKS_TLS_CERT_FILE}
+  jwks_key:
+    file: ${JWKS_TLS_KEY_FILE:?Set JWKS_TLS_KEY_FILE}

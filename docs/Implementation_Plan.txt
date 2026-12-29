@@ -1,9 +1,9 @@
-Mache ein Design für ein Backend für die OpenAPI Spec ptm-api.yaml. Das Backend soll in Go entwickelt sein, sollte für das Rest API und die Datenbank nur die Original Bibliotheken des Go-Systems nutzen, keine zusätzlichen Frameworks. Als Datenbank soll SQLite verwendet werden. Die Datenbank soll aber austauschbar bleiben.
+Create a design for a backend for the OpenAPI specification ptm-api.yaml. The backend should be developed in Go and should use only the original Go standard libraries for the REST API and database, with no additional frameworks. SQLite should be used as the database, but the database should remain replaceable.
 
-Plane für den Service, Health, Monitoring und umfangreiches Logging ein.
+Include health, monitoring and extensive logging in the service design.
 
-Das Ganze soll mittels JWT Authorisierung funktionieren.
+Everything should work using JWT authorization.
 
-Das Ergebnis soll in einem Docker-Container ablaufen, die Datenbank-Datei in einem Volume stecken. Eine entsprechende Startup-Datei soll das System hochfahren.
+The result should run in a Docker container, with the database file in a volume. A corresponding startup file should start the system.
 
-Zur Authentifizierung und Authorisierung soll ein einfacher Identity Provider daneben gestellt werden, der aber Passkeys unterstützt.
+A simple identity provider that supports passkeys should be deployed alongside it for authentication and authorization.

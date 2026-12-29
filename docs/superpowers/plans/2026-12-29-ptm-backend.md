@@ -53,7 +53,7 @@ Service boundaries: `activity.New(store domain.Store) *Service`, `booking.New(st
 **Interfaces:** Consumes approved design; produces a versioned ZIP/JSON backup contract and analysis `200` error-table contract consumed by Tasks 5-7.
 
 - [ ] Describe backup as one ZIP entry `backup.json` containing `{"version":1,"activities":[...],"bookings":[...]}`; reuse the API Activity and Booking field names and archival IDs. Document that restore atomically replaces both collections for the current user, validates references and remaps IDs.
-- [ ] Describe the analysis failure as `200` and `[["Fehler", "2026-12-29: Buchungen 12 und 15 ueberschneiden sich."]]`, with only overlaps inside the requested period affecting the result. Preserve the existing `Analysis` array schema.
+- [ ] Describe the analysis failure as `200` and `[["Error", "2026-12-29: Bookings 12 and 15 overlap."]]`, with only overlaps inside the requested period affecting the result. Preserve the existing `Analysis` array schema.
 - [ ] Document that referenced activities cannot be deleted, can be hidden, and `24:00` is the end of the booking day, not the next day's booking. Do not modify unrelated operations or existing work.
 - [ ] Run `cd ../ProjectTimeManager2.Api/tools && ./validate-api`; expect `No validation issues detected`. Run `git -C ../ProjectTimeManager2.Api diff --check`; expect no output.
 
@@ -113,7 +113,7 @@ Service boundaries: `activity.New(store domain.Store) *Service`, `booking.New(st
 
 **Interfaces:** `analysis.Service.Run(ctx context.Context, user domain.UserID, analyzer string, start domain.Date, endExclusive domain.Date) ([][]string, error)`; HTTP route returns a `200` string table for business overlaps.
 
-- [ ] Write `TestAnalysisOverlapInsideAndOutsidePeriod` for each of `hours`, `activities`, `projects`: overlap inside produces exactly a `200` table with `Fehler`, day and booking IDs, and no partial results; overlap just outside the exclusive end has no effect.
+- [ ] Write `TestAnalysisOverlapInsideAndOutsidePeriod` for each of `hours`, `activities`, `projects`: overlap inside produces exactly a `200` table with `Error`, day and booking IDs, and no partial results; overlap just outside the exclusive end has no effect.
 - [ ] Run `go test ./internal/analysis ./internal/httpapi -run TestAnalysisOverlapInsideAndOutsidePeriod -v`; expect failure because analysis does not exist.
 - [ ] Implement day overlap detection and the three approved tables. Extend `httpapi.NewRouter` with `*analysis.Service` and register the analysis route. Verify `hours` daily and accumulated work/overtime, weekday eight-hour target, weekend zero target, break warnings, unfinished-day indication; verify activities/projects aggregate actual closed booking durations and percentages, total row and comments for a single day.
 - [ ] Add table-driven cases for `24:00`, a gap, open bookings, empty periods and malformed ranges. Confirm the exact empty-result and absent `enddate` behavior against the spec and ask the user where the design marks it as a proposal; encode the answer before implementation.
