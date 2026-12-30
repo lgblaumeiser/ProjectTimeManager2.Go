@@ -1,5 +1,13 @@
 # ProjectTimeManager2.Go
 
+## Build, CI and releases
+
+`./build` requires Docker with BuildKit and can be called from any directory. It
+produces the statically linked binary `bin/ptm` and the image `ptm2:latest`.
+The Docker build checks formatting and runs `go vet` and `go test`; the Compose
+configuration test is skipped there because Docker is not available inside the
+build.
+
 ## Runtime and local Compose setup
 
 The Go service implements the API in `../ProjectTimeManager2.Api/ptm-api.yaml`.
@@ -414,7 +422,7 @@ The public license notices are embedded from `internal/httpapi/notices.txt`.
 After changing dependencies or the Go toolchain, run `go run ./tools/licensenotice`
 from this directory and review the resulting notices. The generator collects
 license, copyright and patent files at module roots and imported package
-directories for Linux, macOS and Windows on amd64. Set `GO_LICENSE_DIR` if the
+directories for Linux, macOS and Windows on amd64 and arm64. Set `GO_LICENSE_DIR` if the
 Go distribution keeps its `LICENSE` outside `GOROOT` and outside
 `/usr/share/licenses/go`. This collection is not a complete legal audit of
 vendored or generated third-party code or of other build targets; review those

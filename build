@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 Lars Geyer-Blaumeiser <lars@lgblaumeiser.de>
+# SPDX-License-Identifier: MIT
+set -eu
+cd "$(dirname -- "$0")"
+docker build --target binary --output type=local,dest=bin .
+docker build -t ptm2:latest .

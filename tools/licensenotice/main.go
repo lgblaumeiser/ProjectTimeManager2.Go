@@ -60,31 +60,33 @@ func run() error {
 		return err
 	}
 	for _, target := range []string{"linux", "darwin", "windows"} {
-		command := exec.Command("go", "list", "-deps", "-f", `{{if and .Module (not .Module.Main)}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}|{{.Dir}}{{end}}`, "./internal/auth", "./internal/sqlite")
-		command.Env = append(os.Environ(), "GOOS="+target, "GOARCH=amd64")
-		output, err := command.Output()
-		if err != nil {
-			return fmt.Errorf("go list %s: %w", target, err)
-		}
-		for _, line := range strings.Split(string(output), "\n") {
-			if line == "" {
-				continue
-			}
-			parts := strings.SplitN(line, "|", 4)
-			if len(parts) != 4 {
-				return fmt.Errorf("unexpected go list output: %s", line)
-			}
-			label := parts[0] + " " + parts[1]
-			if err := add(label, parts[2]); err != nil {
-				return err
-			}
-			relative, err := filepath.Rel(parts[2], parts[3])
+		for _, arch := range []string{"amd64", "arm64"} {
+			command := exec.Command("go", "list", "-deps", "-f", `{{if and .Module (not .Module.Main)}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}|{{.Dir}}{{end}}`, "./internal/auth", "./internal/sqlite")
+			command.Env = append(os.Environ(), "GOOS="+target, "GOARCH="+arch)
+			output, err := command.Output()
 			if err != nil {
-				return err
+				return fmt.Errorf("go list %s/%s: %w", target, arch, err)
 			}
-			if relative != "." {
-				if err := add(label+"/"+filepath.ToSlash(relative), parts[3]); err != nil {
+			for _, line := range strings.Split(string(output), "\n") {
+				if line == "" {
+					continue
+				}
+				parts := strings.SplitN(line, "|", 4)
+				if len(parts) != 4 {
+					return fmt.Errorf("unexpected go list output: %s", line)
+				}
+				label := parts[0] + " " + parts[1]
+				if err := add(label, parts[2]); err != nil {
 					return err
+				}
+				relative, err := filepath.Rel(parts[2], parts[3])
+				if err != nil {
+					return err
+				}
+				if relative != "." {
+					if err := add(label+"/"+filepath.ToSlash(relative), parts[3]); err != nil {
+						return err
+					}
 				}
 			}
 		}
