@@ -11,10 +11,12 @@ tests and creates a local image.
 - CI on pull requests against `main` and on pushes to `main`.
 - Manually started release that publishes `<DOCKERHUB_USERNAME>/ptm2`.
 - Local build with the same steps as CI.
+- Release images for linux/amd64 and linux/arm64, with license notices
+  collected for both architectures.
 
 ## Non-goals
 
-- Images for platforms other than linux/amd64 (license notices cover amd64 only).
+- Platforms other than linux/amd64 and linux/arm64.
 - Deployment, changelog generation, image signing.
 - Resolving the open booking and analysis rules; a release ships them as they are.
 
@@ -39,6 +41,9 @@ Stages on the already pinned base images:
 3. `binary`: `scratch` stage containing only `ptm`, for export.
 4. Final stage: the current distroless runtime, unchanged and still the default.
 
+`test` and `build` run on the build platform; `build` cross-compiles for the
+target architecture, so no emulation is needed.
+
 `.dockerignore` additionally admits `tools/`.
 
 ### Local build
@@ -53,7 +58,8 @@ The second step reuses the cache. `bin/` is added to `.gitignore`.
 
 ### CI workflow
 
-Runs `./build` on `ubuntu-latest`. Read-only repository permission, no secrets.
+Runs `./build` on `ubuntu-latest` and `ubuntu-24.04-arm`, so the tests run
+natively on both architectures. Read-only repository permission, no secrets.
 
 An additional step installs the Go version used by the Dockerfile and runs
 `TestComposeKeepsBackendIndependentAndMetricsPrivate` on the runner. The step
@@ -66,9 +72,9 @@ fails if the test is skipped.
 1. Fail unless run from `main`, the version matches `X.Y.Z` and the git tag
    `vX.Y.Z` does not exist. The input reaches the shell only as an environment
    variable.
-2. Build the image (which runs the tests).
-3. Push `ptm2:X.Y.Z` and `ptm2:latest` to Docker Hub.
-4. Create the git tag `vX.Y.Z` and a GitHub release.
+2. Build for both platforms (which runs the tests on amd64) and push
+   `ptm2:X.Y.Z` and `ptm2:latest` to Docker Hub as multi-platform images.
+3. Create the git tag `vX.Y.Z` and a GitHub release.
 
 Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`, set by the repository owner.
 Third-party actions are pinned to commit SHAs.

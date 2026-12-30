@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Platform: linux/amd64 only.
+- Platforms: linux/amd64 and linux/arm64, nothing else.
 - Image names: `ptm2:latest` locally, `<DOCKERHUB_USERNAME>/ptm2` on Docker Hub.
 - Keep the existing base images and their digests; the final runtime stage stays unchanged and last.
 - Secrets: `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`; never printed or passed as command arguments.
@@ -33,7 +33,7 @@
 ### Task 1: Tested Docker build and `./build`
 
 **Files:**
-- Modify: `Dockerfile`, `.dockerignore`, `.gitignore`, `README.md`
+- Modify: `Dockerfile`, `.dockerignore`, `.gitignore`, `README.md`, `tools/licensenotice/main.go`, `internal/httpapi/notices.txt`
 - Create: `build` (mode 0755)
 
 **Interfaces:**
@@ -41,7 +41,7 @@
 
 - [ ] **Step 1: Add the `test` stage to the Dockerfile**
 
-Stages in order: `test` (the current `golang` image; module download; copy `cmd`, `internal`, `tools`; then `test -z "$(gofmt -l cmd internal tools)"`, `go vet ./...`, `go test ./...`), `build` (`FROM test`, existing compile command), `binary` (`FROM scratch`, `COPY --from=build /out/ptm /ptm`), existing runtime stage. A `gofmt` failure must list the offending files. Add `!tools/` and `!tools/**` to `.dockerignore`.
+Stages in order: `test` (the current `golang` image; module download; copy `cmd`, `internal`, `tools`; then `test -z "$(gofmt -l cmd internal tools)"`, `go vet ./...`, `go test ./...`), `build` (`FROM test`, existing compile command), `binary` (`FROM scratch`, `COPY --from=build /out/ptm /ptm`), existing runtime stage. `test` and `build` use `FROM --platform=$BUILDPLATFORM`; `build` declares `ARG TARGETARCH` and compiles with `GOARCH=$TARGETARCH`. A `gofmt` failure must list the offending files. Add `!tools/` and `!tools/**` to `.dockerignore`.
 
 - [ ] **Step 2: Create `build`**
 
@@ -58,6 +58,15 @@ Expected: exit 0, `statically linked`, `65532:65532`. If a test fails only insid
 Create a temporary `internal/textvalid/zz_gate_test.go` containing `func TestGate(t *testing.T) { t.Fatal("gate") }`, run `./build`.
 Expected: non-zero exit, output shows `TestGate`. Remove the file. Repeat with a temporary badly formatted `.go` file; expected: non-zero exit naming it. Remove it and run `./build` again: exit 0.
 
+- [ ] **Step 4a: Verify the arm64 cross build**
+
+Run: `docker build --platform linux/arm64 --target binary --output type=local,dest=/tmp/ptm-arm64 . && file /tmp/ptm-arm64/ptm`
+Expected: `ARM aarch64`, `statically linked`.
+
+- [ ] **Step 4b: License notices for arm64**
+
+In `tools/licensenotice/main.go` run `go list` for `GOARCH` `amd64` and `arm64` on each target OS. Run `go run ./tools/licensenotice`, review `git diff internal/httpapi/notices.txt`, run `go test ./...` (PASS). Update the README sentence on the covered architectures.
+
 - [ ] **Step 5: README**
 
 New section `## Build, CI and releases` before `## Runtime and local Compose setup`: `./build`, its two results, the Docker requirement, and that the Compose test is skipped inside the build.
@@ -65,7 +74,7 @@ New section `## Build, CI and releases` before `## Runtime and local Compose set
 - [ ] **Step 6: Commit**
 
 ```bash
-git add Dockerfile .dockerignore .gitignore build README.md
+git add Dockerfile .dockerignore .gitignore build README.md tools/licensenotice/main.go internal/httpapi/notices.txt
 git commit -m "Run tests in the Docker build and add build script"
 ```
 
@@ -108,7 +117,7 @@ Expected: PASS.
 
 - [ ] **Step 5: Create `ci.yml`**
 
-Triggers: `pull_request` and `push` on `main`. `permissions: contents: read`, `runs-on: ubuntu-latest`, checkout with `persist-credentials: false`. Steps: run `.github/scripts/check-release_test`; `./build`; setup-go with `go-version: '1.27.5'`; then with `shell: bash`:
+Triggers: `pull_request` and `push` on `main`. `permissions: contents: read`, matrix `runs-on` over `ubuntu-latest` and `ubuntu-24.04-arm` with `fail-fast: false`, checkout with `persist-credentials: false`. Steps: run `.github/scripts/check-release_test`; `./build`; setup-go with `go-version: '1.27.5'`; then with `shell: bash`:
 
 ```bash
 name=TestComposeKeepsBackendIndependentAndMetricsPrivate
@@ -120,8 +129,8 @@ grep -q -- "--- PASS: $name" compose-test.log
 
 `workflow_dispatch` with required string input `version`. `permissions: contents: write`, `concurrency: release`. Checkout with `fetch-depth: 0`. Steps in order:
 1. `check-release`.
-2. `docker build -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .` with `IMAGE=$DOCKERHUB_USERNAME/ptm2`.
-3. `docker login` with `--password-stdin`, push both tags, `docker logout`.
+2. `docker login` with `--password-stdin`.
+3. `docker buildx create --use --driver docker-container`, then `docker buildx build --platform linux/amd64,linux/arm64 -t "$IMAGE:$VERSION" -t "$IMAGE:latest" --push .` with `IMAGE=$DOCKERHUB_USERNAME/ptm2`, then `docker logout`.
 4. `gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes "Docker image: $IMAGE:$VERSION"` with `GH_TOKEN: ${{ github.token }}`.
 
 Secrets are set in `env` only on the steps that need them.
