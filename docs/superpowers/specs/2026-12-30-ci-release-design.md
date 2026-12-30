@@ -55,6 +55,10 @@ The second step reuses the cache. `bin/` is added to `.gitignore`.
 
 Runs `./build` on `ubuntu-latest`. Read-only repository permission, no secrets.
 
+An additional step installs the Go version used by the Dockerfile and runs
+`TestComposeKeepsBackendIndependentAndMetricsPrivate` on the runner. The step
+fails if the test is skipped.
+
 ### Release workflow
 
 `workflow_dispatch` with input `version` (`X.Y.Z`).
@@ -76,8 +80,8 @@ Short section on the local build, the two workflows and the required secrets.
 ## Known limit
 
 `TestComposeKeepsBackendIndependentAndMetricsPrivate` needs the Docker CLI and
-therefore skips inside the build, both locally and in CI. It still runs with
-`go test ./...` on a host that has Go and Docker Compose.
+therefore skips inside the build. CI covers it with the additional step; locally
+it runs with `go test ./...` on a host that has Go and Docker Compose.
 
 ## Left to the builder
 
