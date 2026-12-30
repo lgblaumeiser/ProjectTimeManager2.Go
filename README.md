@@ -19,6 +19,12 @@ every existing release. It pushes `<DOCKERHUB_USERNAME>/ptm2:X.Y.Z` and
 tag `vX.Y.Z` and a GitHub release. Only the git tag blocks a version, so a run
 that failed after pushing the image can be repeated.
 
+Before releasing, check that CI is green for the commit on `main`. The release
+itself tests amd64 only.
+
+Rerun a failed release with the same version before releasing any other version.
+Otherwise `latest` can move backwards.
+
 The repository owner must set the secrets `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN` (a Docker Hub access token with write permission) under
 Settings, Secrets and variables, Actions.
