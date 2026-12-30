@@ -8,6 +8,21 @@ The Docker build checks formatting and runs `go vet` and `go test`; the Compose
 configuration test is skipped there because Docker is not available inside the
 build.
 
+The CI workflow runs on pull requests against `main` and on pushes to `main`.
+On linux/amd64 and linux/arm64 it tests the release check, runs `./build` and
+runs the Compose configuration test.
+
+To release, start the Release workflow manually from `main` (GitHub: Actions,
+Release, Run workflow) with a version `X.Y.Z`, without a `v` prefix, higher than
+every existing release. It pushes `<DOCKERHUB_USERNAME>/ptm2:X.Y.Z` and
+`:latest` for linux/amd64 and linux/arm64 to Docker Hub, then creates the git
+tag `vX.Y.Z` and a GitHub release. Only the git tag blocks a version, so a run
+that failed after pushing the image can be repeated.
+
+The repository owner must set the secrets `DOCKERHUB_USERNAME` and
+`DOCKERHUB_TOKEN` (a Docker Hub access token with write permission) under
+Settings, Secrets and variables, Actions.
+
 ## Runtime and local Compose setup
 
 The Go service implements the API in `../ProjectTimeManager2.Api/ptm-api.yaml`.

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Lars Geyer-Blaumeiser <lars@lgblaumeiser.de>
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+script="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/check-release"
+repo=$(mktemp -d)
+trap 'rm -rf "$repo"' EXIT
+unset GIT_DIR GIT_WORK_TREE
+cd "$repo"
+git init -q
+git -c user.name=test -c user.email=test@example.test -c commit.gpgSign=false \
+	commit -q --allow-empty -m initial
+
+failures=0
+
+# check NAME EXIT MESSAGE [VAR=VALUE...]
+check() {
+	local name=$1 want=$2 message=$3 status=0 output
+	shift 3
+	output=$(env VERSION=2.0.0 GITHUB_REF=refs/heads/main DOCKERHUB_USERNAME=dummy-user \
+		DOCKERHUB_TOKEN=dummy-token "$@" "$script" 2>&1 >/dev/null) || status=$?
+	if [[ $status != "$want" || $output != *"$message"* ]]; then
+		echo "FAIL $name: exit $status, stderr: $output"
+		failures=$((failures + 1))
+	fi
+}
+
+check "first release" 0 ""
+git -c tag.gpgSign=false tag v1.2.0
+
+for version in 1.2.1 2.0.0 1.10.0; do
+	check "accepts $version" 0 "" VERSION="$version"
+done
+for version in v2.0.0 2.0 02.0.0 "" $'2.0.0\n1' '2.0.0;id'; do
+	check "rejects $(printf %q "$version")" 1 "X.Y.Z" VERSION="$version"
+done
+check "existing version" 1 "already exists" VERSION=1.2.0
+check "lower version" 1 "not higher" VERSION=1.1.9
+check "other branch" 1 "main" GITHUB_REF=refs/heads/other
+for secret in DOCKERHUB_USERNAME DOCKERHUB_TOKEN; do
+	check "empty $secret" 1 "DOCKERHUB_USERNAME and DOCKERHUB_TOKEN" "$secret="
+done
+
+if ((failures)); then
+	echo "$failures check(s) failed"
+	exit 1
+fi
+echo "all checks passed"

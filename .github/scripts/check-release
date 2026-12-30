@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Lars Geyer-Blaumeiser <lars@lgblaumeiser.de>
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+pattern='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+version=${VERSION-}
+
+[[ ${GITHUB_REF-} == refs/heads/main ]] || fail "Releases must be started from main."
+[[ $version =~ $pattern ]] || fail "Version must have the form X.Y.Z without prefix or leading zeros."
+[[ -n ${DOCKERHUB_USERNAME-} && -n ${DOCKERHUB_TOKEN-} ]] ||
+	fail "Secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN must both be set."
+
+tags=$(git tag --list 'v*')
+highest=$version
+while IFS= read -r tag; do
+	released=${tag#v}
+	[[ $released =~ $pattern ]] || continue
+	[[ $released != "$version" ]] || fail "Tag v$version already exists."
+	highest=$(printf '%s\n' "$highest" "$released" | sort -V | tail -n 1)
+done <<<"$tags"
+
+[[ $highest == "$version" ]] || fail "Version $version is not higher than the latest release $highest."
