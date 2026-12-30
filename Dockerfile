@@ -5,6 +5,7 @@ RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY tools ./tools
+RUN go run ./tools/openapisnapshot -check
 RUN files="$(gofmt -l cmd internal tools)" && test -z "$files" || { echo "gofmt failed: $files"; exit 1; }
 RUN go vet ./...
 RUN go test ./...

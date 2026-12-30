@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 2 ]; then
+	echo "usage: tools/update-openapi <api-repository> <commit>" >&2
+	exit 2
+fi
+
+api_repository=$(cd "$1" && pwd)
+revision=$(git -C "$api_repository" rev-parse --verify "$2^{commit}")
+cd "$(dirname "$0")/.."
+destination=internal/httpapi/swagger
+mkdir -p "$destination"
+temporary=$(mktemp -d "$destination/.update.XXXXXXXX")
+trap 'rm -rf "$temporary"' EXIT HUP INT TERM
+git -C "$api_repository" show "$revision:ptm-api.yaml" > "$temporary/spec.yaml"
+printf '%s\n' "$revision" > "$temporary/source-revision"
+go run ./tools/openapisnapshot -yaml "$temporary/spec.yaml" -json "$temporary/spec.json"
+mv "$temporary/spec.yaml" "$destination/spec.yaml"
+mv "$temporary/spec.json" "$destination/spec.json"
+mv "$temporary/source-revision" "$destination/source-revision"

@@ -42,6 +42,9 @@ func run() error {
 	if err := add("ProjectTimeManager2.Go", "."); err != nil {
 		return err
 	}
+	if err := add("swagger-ui-dist 5.17.14", "internal/httpapi/swagger"); err != nil {
+		return err
+	}
 	output, err := exec.Command("go", "env", "GOROOT").Output()
 	if err != nil {
 		return err

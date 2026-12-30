@@ -37,6 +37,33 @@ Compose configuration is a **local development** example, not a production
 deployment. Docker Engine and Compose, OpenSSL 3 or newer, ACL tools, and a browser with passkey
 support are required. No service is started by the build.
 
+### API documentation
+
+The public Swagger UI is available at `/docs`, including behind a reverse
+proxy path prefix. The HTML contains the API specification, so anyone who can
+access the viewer can extract its contents. No separate specification or
+viewer asset endpoint is provided. Swagger UI and its assets are bundled in
+the binary and do not require a CDN or an internet connection.
+
+Use the Authorize button to enter an API bearer token. Existing API
+authorization still applies, and interactive requests can change or delete
+data according to the token's permissions. Do not enter tokens on an untrusted
+deployment. Swagger UI does not retain authorization after a page reload.
+
+The viewer bundles `swagger-ui-dist` 5.17.14 (Apache-2.0); its license and
+notice are available at `/licenses`. To update the checked-in specification
+from an API repository revision, run from this repository:
+
+```sh
+./tools/update-openapi ../ProjectTimeManager2.Api <commit>
+go run ./tools/openapisnapshot -check
+```
+
+The snapshot records the full source commit in
+`internal/httpapi/swagger/source-revision`. Changes in the API repository do
+not automatically update an already released backend. Review the snapshot and
+generated JSON together before releasing.
+
 1. Copy `.env.example` to `.env`. Set `PTM_AUDIENCE` to the exact API resource
 	URI you will create in Pocket ID, and choose the matching permission key in
 	`PTM_SCOPE`. The example `ptm_user=allowed` is a non-secret authorization

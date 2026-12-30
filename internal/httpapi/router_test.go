@@ -43,6 +43,32 @@ func newHandler(t *testing.T) http.Handler {
 	return httpapi.NewRouter(testVerifier{}, activity.New(store), booking.New(store), analysis.New(store), backup.New(store))
 }
 
+func TestDocsPublicAndNoSeparateAssets(t *testing.T) {
+	handler := newHandler(t)
+	response := request(handler, "", "GET", "/docs", "")
+	if response.Code != http.StatusOK || !strings.HasPrefix(response.Header().Get("Content-Type"), "text/html") || !strings.Contains(response.Body.String(), "Project Time Manager API") {
+		t.Fatalf("documentation response: status=%d type=%q", response.Code, response.Header().Get("Content-Type"))
+	}
+	if got := request(handler, "", "POST", "/docs", "").Code; got != http.StatusMethodNotAllowed {
+		t.Errorf("POST /docs = %d, want 405", got)
+	}
+	if got := request(handler, "", "GET", "/activities", "").Code; got != http.StatusUnauthorized {
+		t.Errorf("unauthenticated activities = %d, want 401", got)
+	}
+	for _, path := range []string{"/openapi.yaml", "/openapi.json", "/swagger.json", "/swagger-ui.css", "/docs/swagger-ui-bundle.js"} {
+		if got := request(handler, "alice", "GET", path, "").Code; got != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, got)
+		}
+	}
+}
+
+func TestSwaggerLicensePublic(t *testing.T) {
+	response := request(newHandler(t), "", "GET", "/licenses", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "swagger-ui-dist 5.17.14/LICENSE") || !strings.Contains(response.Body.String(), "swagger-ui-dist 5.17.14/NOTICE") {
+		t.Fatal("Swagger UI license or notice missing")
+	}
+}
+
 type notifyingReader struct {
 	reader  io.Reader
 	started chan struct{}

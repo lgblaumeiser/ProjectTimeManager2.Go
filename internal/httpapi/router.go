@@ -40,7 +40,9 @@ func NewRouter(verifier auth.Verifier, activities *activity.Service, bookings *b
 	mux := http.NewServeMux()
 	public := http.NewServeMux()
 	public.HandleFunc("GET /licenses", licenses)
+	public.HandleFunc("GET /docs", swaggerDocs)
 	mux.Handle("/licenses", public)
+	mux.Handle("/docs", public)
 	mux.Handle("/", auth.Middleware(verifier, protected))
 	return mux
 }

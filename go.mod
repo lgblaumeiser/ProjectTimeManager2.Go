@@ -11,4 +11,5 @@ require (
 	github.com/ncruces/julianday v1.0.0 // indirect
 	github.com/tetratelabs/wazero v1.11.0 // indirect
 	golang.org/x/sys v0.41.0 // indirect
+	sigs.k8s.io/yaml v1.4.0 // indirect
 )
